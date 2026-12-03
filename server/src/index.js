@@ -1381,7 +1381,10 @@ async function roadmapFor(user) {
         const type = it.lesson?.type || 'section';
         if (type === 'vocab') return { ...it, done: done.has(it.id), locked: blocked, ...(weekly ? { weekly_open: true } : {}) };
         const c = checks.get(it.id);
-        const passed = !!c?.passed;
+        // a lesson without level-check questions (e.g. the Introduction) counts as done once the student has opened it;
+        // otherwise nobody could ever pass it and every later step would stay locked
+        const noCheck = type === 'section' && !(Number(it.lesson?.check_count) > 0);
+        const passed = noCheck ? done.has(it.id) : !!c?.passed;
         const locked = blocked || it.status !== 'ready' || !prevLessonsPassed;
         let wait = null;
         if (weekly && type === 'section' && !it.lesson?.free && !passed && !locked && !early.has(it.id) && waitMs && lastPassAt) {
@@ -1389,7 +1392,7 @@ async function roadmapFor(user) {
           if (t > new Date()) wait = t.toISOString();
         }
         if (type === 'section') prevLessonsPassed = prevLessonsPassed && passed;
-        if (passed && c.passed_at) lastPassAt = c.passed_at;
+        if (passed && c?.passed_at) lastPassAt = c.passed_at;
         return { ...it, done: passed, best: c?.best ?? null, tries: c?.tries || 0, locked, ...(weekly ? { weekly_open: !wait, wait_until: wait } : {}) };
       }
       return { ...it, done: done.has(it.id) };

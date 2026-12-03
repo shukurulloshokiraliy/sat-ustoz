@@ -11,7 +11,7 @@ export const STEP_COLORS = {
 };
 export const stepColor = (k) => STEP_COLORS[k] || STEP_COLORS.signal;
 const XS = [0.36, 0.66, 0.4, 0.7, 0.33, 0.62, 0.44, 0.68, 0.35, 0.6];
-const STEP_H = 200;
+const STEP_H0 = 200;
 const TOP = 210;
 const BOTTOM = 210;
 
@@ -30,10 +30,12 @@ export function StepDisc({ step, size = 72, state }) {
  * A winding, bottom-to-top map of the roadmap steps.
  * steps: [{ id, title, subtitle, status: 'done'|'current'|'locked', ... }]
  */
-export default function RoadmapMap({ steps, onSelect, onAdd, footer, editable = false, maxHeight }) {
+export default function RoadmapMap({ steps, onSelect, onAdd, footer, editable = false, maxHeight, stepH }) {
   const wrapRef = useRef(null);
   const scrollRef = useRef(null);
   const [w, setW] = useState(0);
+  // a closer spacing (stepH) only where labels have room beside the path; phones keep the roomy default
+  const STEP_H = stepH && w >= 520 ? stepH : STEP_H0;
 
   useLayoutEffect(() => {
     const el = wrapRef.current;
@@ -49,7 +51,7 @@ export default function RoadmapMap({ steps, onSelect, onAdd, footer, editable = 
     let fx = XS[i % XS.length];
     if (w < 520) fx = 0.5 + (fx - 0.5) * 0.75; // keep labels on narrow screens
     return { x: Math.round(w * fx), y: H - BOTTOM - i * STEP_H };
-  }), [steps, w, H]);
+  }), [steps, w, H, STEP_H]);
 
   // scroll so the current step is in view
   const currentIdx = steps.findIndex((s) => s.status === 'current');
@@ -62,7 +64,7 @@ export default function RoadmapMap({ steps, onSelect, onAdd, footer, editable = 
   }, [w, steps.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const seg = (a, b) => `M ${a.x} ${a.y} C ${a.x} ${a.y - STEP_H * 0.55}, ${b.x} ${b.y + STEP_H * 0.55}, ${b.x} ${b.y}`;
-  const kind = (next) => (editable ? 'edit' : next?.status === 'done' ? 'done' : next?.status === 'current' ? 'active' : 'locked');
+  const kind = (next) => (editable ? 'edit' : next?.status === 'done' ? 'done' : next?.status === 'current' || next?.status === 'open' ? 'active' : 'locked');
   const goal = { x: Math.round(w / 2), y: 92 };
   const allDone = steps.length > 0 && steps.every((s) => s.status === 'done');
 

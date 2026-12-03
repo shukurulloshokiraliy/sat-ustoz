@@ -15,28 +15,68 @@ export function opensIn(iso) {
   return d >= 1 ? `Opens in ${d} day${d === 1 ? '' : 's'}${h && d < 2 ? ` ${h} h` : ''}` : `Opens in ${Math.max(1, Math.ceil(ms / 3600e3))} h`;
 }
 
+/**
+ * The student's map shows every lesson as its own stop (Parts of Speech, Commas You Need, Subject-Verb Agreement…),
+ * not the "Writing Part 1/2/3" groups the teacher uses to organise them. Vocabulary sets and session checks stay as
+ * their own stops; exams stay as one stop each. Progress and locking come from the server as before.
+ */
+const cleanTitle = (t) => String(t || '').replace(/^Lesson\s*\d+\s*[:.\-–]\s*/i, '').trim();
+const initials = (t) => { const w = cleanTitle(t).replace(/[^A-Za-z0-9 ]/g, ' ').split(/\s+/).filter((x) => x && !/^(and|of|the|a|an|to|in|for|with)$/i.test(x)); return ((w[0]?.[0] || '★') + (w[1]?.[0] || '')).toUpperCase(); };
+function stopsOf(steps) {
+  const out = [];
+  let current = false;
+  const mark = (done, locked) => { if (done) return 'done'; if (locked) return 'locked'; if (!current) { current = true; return 'current'; } return 'open'; };
+  for (const s of steps) {
+    const lessons = s.items.length > 0 && s.items.every((i) => i.kind === 'lesson');
+    if (!lessons) {
+      const st = s.status === 'done' ? 'done' : s.status === 'locked' ? 'locked' : mark(false, false);
+      out.push({ ...s, key: `s${s.id}`, status: st, step: s });
+      continue;
+    }
+    for (const it of s.items) {
+      const type = it.lesson?.type || 'section';
+      const title = type === 'vocab' ? cleanTitle(it.title).replace(/^Vocabulary\s*:?\s*/i, 'Vocabulary: ') : type === 'session' ? `Check: ${String(s.title).replace(/^Writing\s+Part\s*\d+\s*:\s*/i, '')}` : cleanTitle(it.title);
+      const sub = type === 'vocab' ? `${it.lesson?.words || ''} words`.trim() : type === 'session' ? `${it.lesson?.check_count || ''} questions`.trim()
+        : it.lesson?.time_minutes ? `Lesson · ${it.lesson.time_minutes} min` : 'Lesson';
+      const locked = s.status === 'locked' || !!it.locked;
+      out.push({ id: `i${it.id}`, key: `i${it.id}`, title, subtitle: sub, color: type === 'session' ? 'night' : type === 'vocab' ? 'sun' : s.color,
+        badge: type === 'vocab' ? 'Aa' : type === 'session' ? '★' : initials(it.title), status: mark(it.done, locked), item: it, step: s,
+        total: 0, progress: 0 });
+    }
+  }
+  return out;
+}
+
 export default function Roadmap() {
   const st = useAsync(() => api.get('/roadmap'), []);
-  const [open, setOpen] = useState(null); // step id
+  const [open, setOpen] = useState(null); // step id (exam stops)
+  const nav = useNavigate();
+  const toast = useToast();
 
   return (
     <div className="page">
       <Gate state={st}>{({ steps, estimate }) => {
-        const done = steps.filter((s) => s.status === 'done').length;
-        const current = steps.find((s) => s.status === 'current');
+        const stops = stopsOf(steps);
+        const done = stops.filter((s) => s.status === 'done').length;
+        const current = stops.find((s) => s.status === 'current');
         const openStep = steps.find((s) => s.id === open);
+        const go = (s) => {
+          if (s.item) { if (s.status === 'locked') return toast('Finish the lesson before this one first', 'warn'); return nav(`/lesson/${s.item.id}`); }
+          setOpen(s.step.id);
+        };
         return (
           <>
-            <PageHeader title="Roadmap" sub="SAT Reading & Writing · from 200 to 800, one step at a time.">
+            <PageHeader title="Roadmap" sub="SAT Reading & Writing · from 200 to 800, one lesson at a time.">
               <div className="row" style={{ gap: 8 }}>
                 <span className="chip primary">Estimated score: {estimate ?? '—'}</span>
-                <span className="chip">{done}/{steps.length} steps</span>
+                <span className="chip">{done}/{stops.length} done</span>
               </div>
             </PageHeader>
             <RoadmapMap
-              steps={steps}
-              onSelect={(s) => setOpen(s.id)}
-              footer={<ContinueBar step={current} onClick={() => setOpen(current.id)} />}
+              steps={stops}
+              stepH={150}
+              onSelect={go}
+              footer={current && <ContinueBar step={{ ...current, total: 0 }} onClick={() => go(current)} />}
             />
             {openStep && (
               <StepDrawer step={openStep} index={steps.indexOf(openStep)} prev={steps[steps.indexOf(openStep) - 1]}

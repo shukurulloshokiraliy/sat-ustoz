@@ -99,6 +99,12 @@ export function registerLessons(app, { h, bad, requireStudent, requireMaster, ro
     let deck_added = 0;
     if (content.type === 'vocab' && showContent && req.user.role === 'student') deck_added = await addCourseWords(req.user.id, item, content.words).catch((e) => { console.error('[course words]', e.message); return 0; });
     const sections = lessons.filter((i) => (i.lesson?.type || 'section') === 'section');
+    // a lesson with no level check is done once opened (see roadmapFor)
+    let doneNow = !!state.done;
+    if (req.user.role === 'student' && showContent && (content.type || 'section') === 'section' && !versions.length && !doneNow) {
+      await db.run('INSERT INTO roadmap_done (user_id, item_id) VALUES (?, ?) ON CONFLICT DO NOTHING', [req.user.id, item.id]);
+      doneNow = true;
+    }
     res.json({
       type: content.type || 'section',
       words: content.type === 'vocab' && showContent ? content.words || [] : undefined,
@@ -106,7 +112,7 @@ export function registerLessons(app, { h, bad, requireStudent, requireMaster, ro
       tested_in: content.tested_in || undefined,
       session: content.type === 'session' ? { time_minutes: content.time_minutes || 0, makeup: content.makeup || '', unlock: content.unlock || '',
         lessons_passed: sections.filter((i) => i.done).length, lessons_total: sections.length } : undefined,
-      done: !!state.done,
+      done: doneNow,
       id: item.id, title: item.title, status: item.status, video_url: showContent && (access.video || content.free) ? playUrl(item.url || '', await getSettings()) : '', video_locked: showContent && !!item.url && !(access.video || content.free), locked,
       module: { step_id: step?.id, title: step?.title, subtitle: step?.subtitle, step_status: step?.status, handout: step?.handout || null },
       sources: showContent ? content.sources || [] : [],
@@ -122,7 +128,7 @@ export function registerLessons(app, { h, bad, requireStudent, requireMaster, ro
         count: content.checks?.[versions[0]]?.length || 0, time_minutes: content.time_minutes || 0,
         next_version: nextVersion, open_id: open?.id || null,
       } : null,
-      passed: !!state.done, best: state.best ?? null, history,
+      passed: doneNow, best: state.best ?? null, history,
       wait: locked === 'wait' ? { until: state.wait_until, price: unlockPrice(await getSettings()), days: dripDays(await getSettings()) } : undefined,
     });
   }));
