@@ -15,7 +15,7 @@
     "compression": "^1.8.2",
     "cors": "^2.8.5",
     "express": "^4.21.0",
-    "jose": "^6.2.18",
+    "jose": "^6.2.19",
     "jsonwebtoken": "^9.0.2",
     "mammoth": "^1.13.0",
     "multer": "2.5.0",
